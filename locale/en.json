@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Sessions",
+    "description": "Open Sessions in the sidebar to search, export and organize sessions. Deleting moves local folders to Trash. Purging is irreversible. Trash and the title, path and usage ledger remain after disabling.",
+    "detail": "docs/DETAIL.md"
+  }
+}

@@ -1,0 +1,10 @@
+node_modules/
+.test-tmp/
+*.log
+.env
+.env.*
+.npmrc
+*.tgz
+*.zip
+*.jsonl
+ledger.json

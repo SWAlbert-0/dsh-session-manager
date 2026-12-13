@@ -1,0 +1,4 @@
+- insert:
+    - id: session-manager
+      name: '@albert-wu/dsh-session-manager'
+      config: {}
