@@ -20,7 +20,7 @@ const log = {
       type: 'assistant/message',
       time: 15,
       data: {
-        message: { content: [{ type: 'text', text: 'world' }] },
+        message: { source: { model: 'demo' }, content: [{ type: 'text', text: 'world' }] },
         usage: { inputTokens: 6, outputTokens: 4, totalTokens: 13 },
       },
     },
@@ -541,4 +541,106 @@ test('cleanup aborts when the persistence root no longer matches the preview', a
   snaps.get(ids[0]).location.path = path.join(dir, 'different', 'project', ids[0], 'log')
   await assert.rejects(clean(token), /unsafePath/)
   assert.deepEqual(await fs.readdir(leaf), [])
+})
+
+test('warm refresh enumerates once, skips ledger writes and aggregates indexed usage', async (t) => {
+  const { run, scan, p, config, stats } = await fixture(t)
+  const list = p.list.bind(p)
+  let calls = 0
+  p.list = () => { calls++; return list() }
+  const before = await fs.stat(config.ledgerPath, { bigint: true })
+  const result = await run({ action: 'scan' })
+  const after = await fs.stat(config.ledgerPath, { bigint: true })
+  assert.equal(calls, 1)
+  assert.equal(stats.reads, 3)
+  assert.equal(after.ino, before.ino)
+  assert.equal(after.mtimeNs, before.mtimeNs)
+  assert.deepEqual(result.summary.insights, scan.summary.insights)
+  assert.deepEqual(result.summary.insights.models, [['demo', 39]])
+  assert.deepEqual(result.summary.insights.projects, [['project', 39]])
+  assert.deepEqual(Object.values(result.summary.insights.days), [39])
+  assert.equal(result.rows[0].breakdown, undefined)
+})
+
+test('search does not block activity, supports abort and rejects looping cursors', async (t) => {
+  const { ctx, run } = await fixture(t)
+  const controller = new AbortController()
+  const gate = Promise.withResolvers()
+  ctx.sessionQuery.searchSessions = (_, { signal }) => {
+    assert.equal(signal, controller.signal)
+    return gate.promise
+  }
+  const input = { action: 'search', query: 'word' }
+  const pending = run(input, controller.signal)
+  try {
+    const status = await Promise.race([run({ action: 'running' }), new Promise((r) => setTimeout(r, 150, null))])
+    assert.deepEqual(status, [])
+  } finally {
+    controller.abort()
+    gate.resolve({ items: [], nextCursor: 'more' })
+  }
+  await assert.rejects(pending, { name: 'AbortError' })
+  ctx.sessionQuery.searchSessions = () => ({ items: [], nextCursor: 'repeat' })
+  await assert.rejects(run(input), /invalid/)
+})
+
+test('non-file sessions stay readable and cannot be moved', async (t) => {
+  const { ids, snaps, run, file } = await fixture(t)
+  const id = ids[0]
+  snaps.get(id).location = { kind: 'sqlite', path: 'database.db' }
+  const result = await run({ action: 'scan' })
+  assert.equal(result.rows[0].fileBacked, false)
+  assert.deepEqual(await run({ action: 'detail', ids: [id] }), ['hello'])
+  assert.equal((await run({ action: 'trash', ids: [id] })).failed[0].error, 'unsafePath')
+  assert.equal(await fs.readFile(file(id), 'utf8'), 'abc')
+})
+
+test('agent changes wake activity requests without waiting for the polling timeout', async (t) => {
+  const { ctx, config, agents, ids } = await fixture(t)
+  const handlers = {}
+  let route
+  ctx.on = (event, callback) => { handlers[event] = callback }
+  ctx.connection = { fetch: { register: (r) => (route = r) } }
+  ctx.effect = (f) => f()
+  apply(ctx, config)
+  const post = async (since) => (await (await route.fetch(new Request('http://localhost' + route.path, {
+    method: 'POST', headers: { 'x-session-manager': '1' }, body: JSON.stringify({ action: 'activity', since }),
+  }))).json()).value
+  const first = await post()
+  const next = post(first.revision)
+  await new Promise((r) => setImmediate(r))
+  agents.set(ids[0], { id: ids[0], status: 'running' })
+  handlers['agent/status']()
+  assert.deepEqual(await next, { revision: 1, ids: [ids[0]] })
+})
+
+test('project ZIP contains compressed Markdown with unique safe UTF-8 paths', async (t) => {
+  const { inflateRawSync, crc32 } = await import('node:zlib')
+  const { ids, run } = await fixture(t)
+  const zip = Buffer.from(await run({ action: 'export', ids, format: 'zip' }), 'base64')
+  assert.equal(zip.readUInt32LE(zip.length - 22), 0x06054b50)
+  assert.equal(zip.readUInt16LE(zip.length - 12), 3)
+  let offset = 0
+  for (const id of ids) {
+    assert.equal(zip.readUInt32LE(offset), 0x04034b50)
+    const start = offset + 30 + zip.readUInt16LE(offset + 26)
+    const end = start + zip.readUInt32LE(offset + 18)
+    const name = zip.toString('utf8', offset + 30, start)
+    assert.equal(name.split('/').length, 2)
+    assert.ok(name.endsWith('.md'))
+    const raw = inflateRawSync(zip.subarray(start, end))
+    assert.equal(crc32(raw), zip.readUInt32LE(offset + 14))
+    assert.ok(raw.toString().includes(id))
+    offset = end
+  }
+  assert.equal(offset, zip.readUInt32LE(zip.length - 6))
+})
+
+test('a backend change after acquiring a writer cancels the move', async (t) => {
+  const { ids, snaps, p, run, file } = await fixture(t)
+  const id = ids[1]
+  p.open = () => ({ close() { snaps.get(id).location.kind = 'sqlite' } })
+  const result = await run({ action: 'trash', ids: [id] })
+  assert.equal(result.failed[0].error, 'changed')
+  assert.equal(await fs.readFile(file(id), 'utf8'), 'abc')
 })

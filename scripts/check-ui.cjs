@@ -40,6 +40,7 @@ const assert = require('node:assert/strict')
       ]
       const rows = Array.from({ length: 28 }, (_, i) => ({
         id: 'session-' + i,
+        fileBacked: true,
         title: titles[i % 8],
         project: ['dsh-session-manager', 'task-scheduler', 'dsh-plugin', 'workspace'][i % 4],
         state: i >= 24 ? 'deleted' : i % 5 === 2 ? 'archived' : 'active',
@@ -88,6 +89,15 @@ const assert = require('node:assert/strict')
                 ? ['session-0']
                 : {
                     summary: {
+                      insights: {
+                        days: Object.fromEntries([12030, 54100, 29000, 30100, 4200, 89000, 21200].map((n, i) => {
+                          const d = new Date()
+                          d.setDate(d.getDate() + i - 6)
+                          return [d.toLocaleDateString('sv-SE'), n]
+                        })),
+                        models: [['Model A', 740000], ['Model B', 335793]],
+                        projects: [['dsh-plugin', 501225], ['workspace', 302110], ['task-scheduler', 272458]],
+                      },
                       count: 24,
                       bytes,
                       disk: bytes,
@@ -102,7 +112,9 @@ const assert = require('node:assert/strict')
                       turns: sum('turns'),
                       duration: 16800000,
                     },
-                    rows,
+                    rows: window.large ? Array.from({ length: 1200 }, (_, i) => ({
+                      ...rows[0], id: 'item-' + i, title: 'Item ' + i, lastActiveAt: 1700000000000 - i,
+                    })) : rows,
                   },
         })
       }
@@ -129,6 +141,10 @@ const assert = require('node:assert/strict')
     await p.locator('tbody tr').first().waitFor()
     const snap = async (name) => p.screenshot({ path: '.test-tmp/' + name + '.png' })
     await snap('desktop')
+    await p.getByLabel('用量分析').click()
+    assert.equal(await p.locator('.rank').count(), 12)
+    await snap('insights')
+    await p.getByLabel('用量分析').click()
     await p.locator('button[aria-label="收起统计"]').click()
     assert.equal(await p.locator('.metrics').count(), 0)
     await p.locator('button[aria-label="显示统计"]').click()
@@ -149,6 +165,10 @@ const assert = require('node:assert/strict')
     await p.locator('aside').waitFor({ state: 'hidden' })
     await p.locator('.tabs .main').click()
     await p.getByText('筛选', { exact: true }).click()
+    await p.getByLabel('清理候选').click()
+    assert(await p.locator('tbody tr').count() > 0)
+    assert.equal(await p.locator('tbody .running').count(), 0)
+    await p.getByLabel('清理候选').click()
     await p.getByText('超过 30 天未活跃').click()
     await p.locator('input[type=number]').first().fill('1')
     assert.equal(await p.locator('tbody tr').count(), 2)
@@ -220,6 +240,15 @@ const assert = require('node:assert/strict')
     await p.locator('input[type=search]').fill('XYZ')
     await p.waitForFunction(() => document.querySelectorAll('tbody tr').length === 1)
     await snap('english')
+    await p.locator('input[type=search]').fill('')
+    await p.evaluate(() => { window.large = true })
+    await p.locator('.head button[aria-label="Refresh"]').click()
+    await p.getByText('Item 0', { exact: true }).waitFor()
+    assert.equal(await p.locator('tbody .name').count(), 100)
+    await p.locator('.list').evaluate((el) => { el.scrollTop = el.scrollHeight })
+    await p.getByText('Item 1199', { exact: true }).waitFor()
+    await p.locator('thead input').check()
+    assert.match(await p.locator('.batch strong').innerText(), /1200/)
     assert.deepEqual(errors, [])
     console.log('UI PASS')
   } finally {
