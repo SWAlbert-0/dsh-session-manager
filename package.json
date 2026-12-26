@@ -1,6 +1,6 @@
 {
   "name": "@albert-wu/dsh-session-manager",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "description": "Session management, local recovery and usage statistics for DeepSeek Harness",
   "type": "module",
@@ -24,7 +24,7 @@
     "scripts/check-release.mjs"
   ],
   "engines": {
-    "dsh": ">=0.2.2-rc.5 <=0.3.0"
+    "dsh": ">=0.2.2-rc.5 <=0.4.0-alpha.1"
   },
   "scripts": {
     "test": "node --test",

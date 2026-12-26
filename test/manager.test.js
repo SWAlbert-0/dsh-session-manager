@@ -644,3 +644,15 @@ test('a backend change after acquiring a writer cancels the move', async (t) => 
   assert.equal(result.failed[0].error, 'changed')
   assert.equal(await fs.readFile(file(id), 'utf8'), 'abc')
 })
+
+test('unrecognized agent and storage states block trash before opening a writer', async t => {
+  const { run, ids, agents, snaps, p } = await fixture(t)
+  agents.set(ids[0], { id: ids[0], status: 'transitioning' })
+  snaps.get(ids[1]).formatStatus = 'future'
+  snaps.get(ids[2]).formatStatus = 'migration-required'
+  let opened = false
+  p.open = async () => { opened = true }
+  const result = await run({ action: 'trash', ids })
+  assert.deepEqual(result.failed.map(f => f.error), ['live', 'unsafePath', 'unsafePath'])
+  assert.equal(opened, false)
+})

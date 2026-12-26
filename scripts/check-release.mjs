@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 process.chdir(fileURLToPath(new URL('..', import.meta.url)))
 const read = (file) => fs.readFileSync(file, 'utf8')
 const pkg = JSON.parse(read('package.json'))
-assert.equal(pkg.engines.dsh, '>=0.2.2-rc.5 <=0.3.0')
+assert.equal(pkg.engines.dsh, '>=0.2.2-rc.5 <=0.4.0-alpha.1')
 assert(read(pkg.dsh.bundle.patch).includes(pkg.name))
 assert(read(pkg.exports['./client']).includes(pkg.name))
 const files = new Set([

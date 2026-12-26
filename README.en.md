@@ -12,7 +12,7 @@ Find past conversations, compare disk and token usage, and restore sessions from
 2. Ask DSH to use `plugin_manager` → `install_bundle` with that folder’s absolute path and the `desktop` profile. Review the result and any warnings. Refresh the client if needed.
 3. Open **Sessions** in the sidebar. Back up important data and try exporting, moving and restoring a disposable session first.
 
-Version 0.3.0 declares DSH 0.2.2-rc.5 through 0.3.0. Isolated Windows tests on 0.3.0-rc.4 verified search, export, trash, restore and empty-folder cleanup with plain and Zstandard-compressed JSONL. The stable build still needs on-device verification.
+Version 0.3.1 supports DSH 0.2.2-rc.5 through 0.4.0-alpha.1. Isolated host tests cover plain and compressed JSONL on 0.3.0-rc.5 and 0.4.0-alpha.1. Unknown formats and unrecognized agent states block trash operations.
 
 - Usage shows seven local calendar days and the top five projects and models across indexed sessions. The first scan rebuilds usage details.
 - Review cleanup filters for sessions inactive for 30 days or larger than 10 MiB. It skips pinned, running, stale and unsupported entries. Nothing is deleted automatically. Select all includes off-screen matches.
